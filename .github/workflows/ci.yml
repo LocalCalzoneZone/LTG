@@ -37,7 +37,14 @@ jobs:
             /*
             !/content/art/
           sparse-checkout-cone-mode: false
+      # setup-python has no CPython 3.9 build for Ubuntu 26.04.
+      - name: Set up Python 3.9 with uv
+        if: matrix.python == '3.9'
+        run: |
+          pipx run --spec uv==0.13.6 uv venv --python "${{ matrix.python }}" --seed "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - uses: actions/setup-python@v5
+        if: matrix.python != '3.9'
         with:
           python-version: ${{ matrix.python }}
           cache: pip
