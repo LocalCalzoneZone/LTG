@@ -65,7 +65,7 @@ towns, world, equipment, art) ──────▶ game server (:8020) ──�
 | Path | Git | Holds |
 |---|---|---|
 | `content/` | **tracked** | The live library; **the game writes and deletes here.** Encounters and adventures were purged for regeneration on 2026-09-25 (roadmap M3.11), so it holds `towns/` (4), `scenarios/` (empty), `world/`, `equipment/` (76 catalogue items) and `art/` (towns and items). |
-| `apps/deckbuilder/loadouts/` | ignored | Per install: characters, `llm_settings.json` (**the API key**), `*hidden.json`, user `equipment/`, `lore/`, `anim/`, `llm_tape/` (recorded LLM replies, M3.4), and `art/` (portrait cache, spoils, cast, places). |
+| `apps/deckbuilder/loadouts/` | ignored | Per install: characters, `llm_settings.json` (**provider API keys**), `*hidden.json`, user `equipment/`, `lore/`, `anim/`, `llm_tape/` (recorded LLM replies, M3.4), and `art/` (portrait cache, spoils, cast, places). |
 | `saves/` | ignored | `<run>/run.json`, `content/<sha>.json`, `saves/<id>.json`. Currently empty. |
 | `examples/` | tracked | Last-resort fixtures the tests use; deleting one only hides it. |
 | `scripts/` | tracked | `backfill_worldbook.py`. |
@@ -299,7 +299,7 @@ The server is an authority and relay. Every combat action goes through the engin
 | `items.py` | Catalogue in `content/equipment/` (read). User items go to `loadouts/equipment/`. Also `AFFIXES`, `roll_stock` and the gear helpers. |
 | `loot.py` | `forge_drops` uses the arc's frozen `loot_lexicon`. Deterministic, with no LLM call. |
 | `jobs.py` | `RUNNER` generates the adventure at quest accept (idle → pending → ready or failed, persisted in run.json). Since §D25-3 it is written a phase at a time: the job turns ready at Phase I (`phases_ready`/`phases_total`, `writing`), freezes each later phase as it lands and hands it to a running adventure (`Session.phase_landed`); a later failure leaves it ready with a `phase_error`, and a restart resumes at the missing phase from the stored `outline`. In-flight jobs are tracked per process (`_inflight`), never by a persisted flag. `INTERLUDE` runs the planner at boss death. |
-| `llm.py` (3.5k) | OpenRouter client, settings, and every text generator. See [generation.md](generation.md). `_chat` consults the tape; `model_for` honours the playtest profile (`playtest_on`, `require_key`). |
+| `llm.py` (3.5k) | OpenRouter and Google clients, settings, and text generators. The game and Deckbuilder share the model registry in `core/ltg_core/text_models.py`. See [generation.md](generation.md). `_chat` consults the tape; `model_for` honours the playtest profile (`playtest_on`, `require_key`). |
 | `tape.py` | The LLM tape (roadmap M3.4): `record`, `lookup` (exact prompt hash, else the closest same-kind prompt at the same depth), `summary`. `loadouts/llm_tape/`. Modes `off`, `record`, `replay`, `replay_only`; `LTG_LLM_TAPE` overrides. |
 | `autopilot.py` | Autopilot fights (roadmap M3.2): `play_chunk(state, seed)` plays up to `CHUNK_ACTIONS` party decisions with `GreedyPolicy` on a copy (`ROUND_CAP`, per-fight `ACTION_CAP`). `Session.set_autopilot` / `start_autopilot` / `_drive_autopilot` run it off the lock on a worker thread and commit a chunk only if nobody acted meanwhile (`_autopilot_commit`). Playtest profile only; level-ups, spoils and towns stay with the players. |
 | `devstates.py` | Jump-to campaign states (roadmap M3.1): `build(state, town_id, character_ids, act, …)` drives the real `ScenarioRun`/`Session` verbs to `STATES` (`act`, `ready`, `defeat`, `between`, `interlude`, `scenario2`) and leaves an ordinary run in `saves/`. Writers `stub` (stand-ins built from the town plus library adventures; no key, no content writes) or `llm`; fights `instant` or `autopilot` (a loss is a real defeat and is retried). Level-ups spend through the policy's balanced plan. CLI: `python -m ltg_game_server.devstates <state>`; REST: `POST /api/playtest/jump`. |
@@ -352,7 +352,7 @@ On connect the server sends `hello {client_id, session_id}`, then `seats`, `stat
 - **Worldbook:** `GET /api/world`; `GET …/regions`; `PUT …/regions/{rid}` [A] (force-overwrites); `GET` / `PUT`[A] `…/{town_id}`.
 - **Equipment:** `GET /api/items`; `GET` / `DELETE`[A] `…/{id}`; `POST /api/items` (writes `loadouts/equipment`); `POST …/{id}/art`; `POST` / `GET …/art/all`.
 - **Scenarios:** `GET /api/scenarios`; `GET` / `DELETE`[A] `…/{id}`; `POST …/generate`.
-- **LLM:** `GET /api/llm/settings` returns `has_key`, never the key. `PUT` [A] writes the key; `api_key: null` clears it. `LlmSettingsBody` silently drops unknown fields.
+- **LLM** — `GET /api/llm/settings` returns only `has_key` (OpenRouter) and `has_google_key` for credentials. `PUT` [A] accepts `api_key` and `google_api_key` independently. Send null to clear a key or omit it to keep it. `LlmSettingsBody` silently drops unknown fields.
 - **App control:** `GET /api/update/check` (runs `git fetch`); `POST /api/update/apply` [A]; `POST /api/quit?scope=all|self` [A].
 - **Static:** `/art/{path}`, `/anim/{path}`, `/`.
 
@@ -571,7 +571,7 @@ Because the sandbox starts like a clean clone, tests must use the bundled `examp
 **Windows standalone install** (`WINDOWS_INSTALL.md`, `LTG_Install_Guide.html`)
 - Requires a full `git clone`; a ZIP download cannot update.
 - There is no Node, so the committed `dist/` runs.
-- There is no API key and no ComfyUI. Generation raises `ValueError("No OpenRouter API key set…")`, which surfaces as a 422/502 or a failed job, and art falls back to sigils.
+- There is no API key and no ComfyUI. Generation raises a provider-specific missing-key error, which surfaces as a 422/502 or a failed job, and art falls back to sigils.
 - Shipped encounters and adventures still play. **Scenario Mode does not:** it needs the LLM, and `content/scenarios/` is empty.
 
 **`.claude/launch.json` ports:** game 8020, game-alt 8021, game-ui 5173, deckbuilder 8012 and 8013, cockpit 8011, autoplay-tester 8030. There is no `ltg-start` config.

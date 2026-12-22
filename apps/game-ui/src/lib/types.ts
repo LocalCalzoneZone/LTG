@@ -735,7 +735,7 @@ export interface SetupOptions {
 
 // LLM / encounter generation (Options → LLM).
 export interface LlmModel {
-  id: string; // exact OpenRouter slug
+  id: string;
   label: string;
 }
 export interface LlmSettings {
@@ -751,7 +751,8 @@ export interface LlmSettings {
   comfyui_url: string; // e.g. http://192.168.1.50:8188
   comfyui_workflow: string; // API-format workflow JSON with %prompt% placeholder
   models: LlmModel[];
-  has_key: boolean; // the raw key is never sent to the client
+  has_key: boolean; // OpenRouter. Neither stored key is sent to the client.
+  has_google_key: boolean;
   difficulties: string[]; // e.g. ["easy","standard","hard"]
   // Playtest tools (roadmap M3.2–M3.4). `*_forced`: set by the server's
   // environment (LTG_PLAYTEST / LTG_LLM_TAPE), so the control is read-only.
@@ -763,11 +764,12 @@ export interface LlmSettings {
   tape_modes: LlmModel[];
   tape_counts: Record<string, number>; // recordings per writer kind
 }
-// Partial update; omit `api_key` (or send "") to leave the stored key untouched.
+// Omit either key (or send "") to keep it. Send null to clear it.
 // `instructions: null` / `art_style: null` reset that prompt to the server's
 // built-in default.
 export interface LlmSettingsPatch {
-  api_key?: string;
+  api_key?: string | null;
+  google_api_key?: string | null;
   model?: string;
   task_models?: Record<string, string>;
   instructions?: string | null;

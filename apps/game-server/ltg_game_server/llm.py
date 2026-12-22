@@ -1,4 +1,4 @@
-"""LLM encounter generation — OpenRouter client, prompt, and generate/validate loop.
+"""LLM encounter generation — chat clients, prompt, and generate/validate loop.
 
 Text generation lives here; image generation lives in art.py (which reuses this
 module's key/settings storage and OpenRouter endpoint). It is *content
@@ -6,9 +6,9 @@ sourcing* (like content.py): it produces an encounter dict the engine can build,
 then hands it to ``content.save_encounter`` for the exact same validation + persist
 path an authored encounter takes. It computes no rules.
 
-Settings (API key, model, editable instructions) persist to a single gitignored
+Settings (API keys, model, editable instructions) persist to a single gitignored
 JSON file in the loadouts dir (``loadouts/`` is already gitignored — see .gitignore),
-so the key never enters version control and survives restarts.
+so the keys stay out of version control and survive restarts.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from ltg_core.schema import ENEMY_SUPERTYPES, ENEMY_TYPES
+from ltg_core.text_models import OPENROUTER, TEXT_MODELS, chat_payload, provider_for
 
 from . import content, tape
 from ltg_combat.scenario import _slug
@@ -32,17 +33,12 @@ from ltg_combat.scenario import _slug
 # Settings storage
 # --------------------------------------------------------------------------- #
 SETTINGS_PATH = content.LOADOUTS_DIR / "llm_settings.json"
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_URL = OPENROUTER.url  # also used by art.py
 
-# Selectable models. `id` is the exact OpenRouter slug sent in the request; edit
-# these if a slug 404s (OpenRouter slugs drift). `label` is the dropdown display.
+# The dropdown names the service whose key the model uses.
 MODELS: List[Dict[str, str]] = [
-    {"id": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (Google)"},
-    {"id": "anthropic/claude-opus-5.5", "label": "Claude Opus 5.5 (Anthropic)"},
-    {"id": "anthropic/claude-fable-5.1", "label": "Claude Fable 5.1 (Anthropic)"},
-    {"id": "anthropic/claude-opus-5-fast", "label": "Claude Opus 5 Fast (Anthropic)"},
-    {"id": "openai/gpt-6-sol", "label": "GPT-6 Sol (OpenAI)"},
-    {"id": "openai/gpt-6-luna-pro", "label": "GPT-6 Luna Pro (OpenAI)"},
+    {"id": mid, "label": f"{spec.name} ({spec.provider.name})"}
+    for mid, spec in TEXT_MODELS.items()
 ]
 # Retired slugs → their successors, so a saved settings file keeps working.
 _MODEL_ALIASES = {
@@ -1087,7 +1083,7 @@ DEFAULT_INSTRUCTIONS = (DEFAULT_INSTRUCTIONS
 
 
 def _default_settings() -> Dict[str, Any]:
-    return {"api_key": "", "model": MODELS[0]["id"],
+    return {"api_key": "", "google_api_key": "", "model": MODELS[0]["id"],
             "task_models": {t["id"]: "" for t in MODEL_TASKS},
             "instructions": DEFAULT_INSTRUCTIONS, "art_style": DEFAULT_ART_STYLE,
             "scenario_tone": DEFAULT_SCENARIO_TONE,
@@ -1102,7 +1098,7 @@ def _stored_settings() -> Dict[str, Any]:
     try:
         data = json.loads(SETTINGS_PATH.read_text())
         if isinstance(data, dict):
-            for k in ("api_key", "model", "instructions", "art_style", "scenario_tone",
+            for k in ("api_key", "google_api_key", "model", "instructions", "art_style", "scenario_tone",
                       "art_backend", "comfyui_url", "comfyui_workflow"):
                 if isinstance(data.get(k), str) and data[k] != "":
                     out[k] = data[k]
@@ -1122,7 +1118,7 @@ def _stored_settings() -> Dict[str, Any]:
 
 
 def load_settings() -> Dict[str, Any]:
-    """The full settings dict (including the raw api_key), defaults merged in.
+    """The full settings dict (including both raw API keys), defaults merged in.
     Retired model slugs are mapped to their successors on the way in. The
     environment may force the playtest profile (`LTG_PLAYTEST`) and the tape
     mode (`LTG_LLM_TAPE`) for this process."""
@@ -1150,15 +1146,17 @@ def playtest_on() -> bool:
     return bool(load_settings().get("playtest"))
 
 
-def require_key(settings: Dict[str, Any]) -> None:
-    """Raise unless a call can be answered: a key is set, or the tape
-    replays (a keyless install can replay recorded replies)."""
-    if not settings["api_key"] and settings.get("tape") not in ("replay", "replay_only"):
-        raise ValueError("No OpenRouter API key set. Add one in Options → LLM.")
+def require_key(settings: Dict[str, Any], model: Optional[str] = None) -> str:
+    """Return the selected provider's key. A tape hit needs no key."""
+    provider = provider_for(model or model_for("", settings))
+    key = provider.key(settings)
+    if not key and settings.get("tape") not in ("replay", "replay_only"):
+        raise ValueError(f"No {provider.name} API key set. Add one in Options → LLM.")
+    return key
 
 
 def public_settings() -> Dict[str, Any]:
-    """Settings for the UI — never leaks the raw key, just whether one is set."""
+    """Settings for the UI — report only whether each key is set."""
     s = load_settings()
     return {
         "model": s["model"],
@@ -1174,6 +1172,7 @@ def public_settings() -> Dict[str, Any]:
         "comfyui_workflow": s["comfyui_workflow"],
         "models": MODELS,
         "has_key": bool(s["api_key"]),
+        "has_google_key": bool(s["google_api_key"]),
         "difficulties": list(DIFFICULTY.keys()),
         # The playtest tools (roadmap M3.2–M3.4). `*_forced` says the
         # environment set the value for this process, so the toggle is moot.
@@ -1188,9 +1187,8 @@ def public_settings() -> Dict[str, Any]:
 
 
 def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
-    """Merge a partial update and persist. An absent/empty ``api_key`` leaves the
-    stored key untouched (so editing the model/instructions never wipes the key);
-    pass ``api_key: null`` explicitly to clear it. ``instructions: null`` resets to
+    """Merge a partial update and persist. Omit either API key or send an empty
+    string to keep it. Send null to clear that key. ``instructions: null`` resets to
     the built-in default. Returns ``public_settings``.
 
     Instructions matching the default are stored as "" (i.e. *not stored*), so
@@ -1253,12 +1251,14 @@ def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
         if patch["tape"] not in tape.TAPE_MODES:
             raise ValueError(f"unknown tape mode: {patch['tape']}")
         cur["tape"] = patch["tape"]
-    if "api_key" in patch:
-        key = patch["api_key"]
+    for field in ("api_key", "google_api_key"):
+        if field not in patch:
+            continue
+        key = patch[field]
         if key is None:
-            cur["api_key"] = ""            # explicit clear
+            cur[field] = ""            # explicit clear
         elif isinstance(key, str) and key.strip():
-            cur["api_key"] = key.strip()   # replace; empty string = leave as-is
+            cur[field] = key.strip()   # replace; empty string = leave as-is
     content.LOADOUTS_DIR.mkdir(parents=True, exist_ok=True)
     on_disk = dict(cur)
     if on_disk["instructions"] == DEFAULT_INSTRUCTIONS:
@@ -2451,7 +2451,7 @@ def _chat(api_key: str, model: str, messages: List[Dict[str, str]],
                 "(tape mode: replay only). Record one, or switch the tape to Replay "
                 "in Options → LLM.")
     if not api_key:
-        raise ValueError("No OpenRouter API key set. Add one in Options → LLM.")
+        raise ValueError(f"No {provider_for(model).name} API key set. Add one in Options → LLM.")
     reply = _live_chat(api_key, model, messages, max_tokens, timeout)
     if mode in ("record", "replay"):
         try:
@@ -2532,46 +2532,31 @@ def _provider_error(resp: Any) -> int:
 
 def _live_chat(api_key: str, model: str, messages: List[Dict[str, str]],
                max_tokens: Optional[int], timeout: float) -> str:
-    """One OpenRouter chat completion; returns the assistant message text.
+    """One live chat completion; returns the assistant message text.
 
     ``max_tokens`` is set explicitly for adventure generation (T-63): three full
     encounters plus prose overflow many models' default completion budget, and a
     truncated JSON reply would otherwise burn a repair attempt."""
-    payload: Dict[str, Any] = {
-        "model": model,
-        "messages": _wire_messages(model, messages),
-        "temperature": 0.9,
-        "response_format": {"type": "json_object"},
-    }
-    if max_tokens is not None:
-        payload["max_tokens"] = max_tokens
+    provider = provider_for(model)
+    headers = provider.headers(api_key, "LTG Encounter Generator")
+    payload = chat_payload(model, _wire_messages(model, messages), max_tokens)
     timeouts = 0
     attempt = 0
     while True:
         try:
-            resp = httpx.post(
-                OPENROUTER_URL,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "HTTP-Referer": "https://ltg.local",
-                    "X-Title": "LTG Encounter Generator",
-                },
-                json=payload,
-                timeout=timeout,
-            )
+            resp = httpx.post(provider.url, headers=headers, json=payload, timeout=timeout)
         except httpx.TimeoutException as exc:
             timeouts += 1
             attempt += 1
             if attempt >= TRANSPORT_TRIES or timeouts > MAX_TIMEOUT_RETRIES:
-                raise ValueError(f"OpenRouter timed out after {timeout:.0f} s "
+                raise ValueError(f"{provider.name} timed out after {timeout:.0f} s "
                                  f"({attempt} tries): {exc}") from exc
             _sleep(_retry_after(None, attempt - 1))
             continue
         except httpx.HTTPError as exc:
             attempt += 1
             if attempt >= TRANSPORT_TRIES:
-                raise ValueError(f"could not reach OpenRouter ({attempt} tries): {exc}") from exc
+                raise ValueError(f"could not reach {provider.name} ({attempt} tries): {exc}") from exc
             _sleep(_retry_after(None, attempt - 1))
             continue
         if resp.status_code in _RETRY_STATUS or _provider_error(resp) in _RETRY_STATUS:
@@ -2581,26 +2566,26 @@ def _live_chat(api_key: str, model: str, messages: List[Dict[str, str]],
                 continue
         break
     if resp.status_code == 401:
-        raise ValueError("OpenRouter rejected the API key (401). Check Options → LLM.")
+        raise ValueError(f"{provider.name} rejected the API key (401). Check Options → LLM.")
     if resp.status_code >= 400:
         detail = resp.text[:300]
-        raise ValueError(f"OpenRouter error {resp.status_code}"
+        raise ValueError(f"{provider.name} error {resp.status_code}"
                          + (f" after {attempt} tries" if attempt > 1 else "")
                          + f": {detail}")
     try:
         data = resp.json()
     except ValueError as exc:
-        raise ValueError(f"unexpected OpenRouter response: {exc}") from exc
+        raise ValueError(f"unexpected {provider.name} response: {exc}") from exc
     if isinstance(data, dict) and "choices" not in data and isinstance(data.get("error"), dict):
         err = data["error"]
-        raise ValueError(f"OpenRouter provider error {err.get('code', '?')}"
+        raise ValueError(f"{provider.name} provider error {err.get('code', '?')}"
                          + (f" after {attempt} tries" if attempt > 1 else "")
                          + f": {str(err.get('message') or '')[:300]}")
     try:
         choice = data["choices"][0]
         content = choice["message"]["content"] or ""
     except (KeyError, IndexError, TypeError) as exc:
-        raise ValueError(f"unexpected OpenRouter response: {exc}") from exc
+        raise ValueError(f"unexpected {provider.name} response: {exc}") from exc
     # A reply cut off at the ceiling is NOT a malformed reply, and the repair
     # loops must not treat it as one: re-prompting cannot make the output
     # shorter, so "fix this JSON" just burns another full-price attempt against
@@ -2712,7 +2697,8 @@ def generate_encounter(character_ids: List[str], difficulty: str = "standard",
     saving — nothing enters the game's picker.
     """
     settings = load_settings()
-    require_key(settings)
+    model = model_for("encounters", settings)
+    api_key = require_key(settings, model)
     if difficulty not in DIFFICULTY:
         difficulty = "standard"
 
@@ -2736,7 +2722,7 @@ def generate_encounter(character_ids: List[str], difficulty: str = "standard",
         return content.save_encounter(encounter)  # validates + persists
 
     def call(msgs: List[Dict[str, str]]) -> str:
-        return _chat(settings["api_key"], model_for("encounters", settings), msgs,
+        return _chat(api_key, model, msgs,
                      max_tokens=ENCOUNTER_MAX_TOKENS, timeout=ENCOUNTER_TIMEOUT,
                      kind="encounter")
 
@@ -3346,7 +3332,8 @@ def generate_adventure(character_ids: List[str], difficulty: str = "standard",
     saved adventure as a run's (kept out of the New Game picker). ``deeds`` are
     the heroes' recent chronicle lines (§D25-7)."""
     settings = load_settings()
-    require_key(settings)
+    model = model_for("adventures", settings)
+    api_key = require_key(settings, model)
     if difficulty not in DIFFICULTY:
         difficulty = "standard"
 
@@ -3356,11 +3343,10 @@ def generate_adventure(character_ids: List[str], difficulty: str = "standard",
     plevels = list(phase_levels or phase_budget_levels(base_level))
     while len(plevels) < content.PHASE_COUNT:
         plevels.append(plevels[-1] if plevels else float(base_level))
-    model = model_for("adventures", settings)
 
     def caller(max_tokens: int, timeout: float, kind: str):
         def call(msgs: List[Dict[str, str]]) -> str:
-            return _chat(settings["api_key"], model, msgs, max_tokens=max_tokens,
+            return _chat(api_key, model, msgs, max_tokens=max_tokens,
                          timeout=timeout, kind=kind)
         return call
 
@@ -4231,7 +4217,8 @@ def _scenario_chat(system: str, user: str, attempts: int, fix, what: str,
     """The shared repair loop: call, validate via ``fix(raw) -> cleaned``, feed the
     error back, up to ``attempts``. ``task`` picks the model (towns / scenarios)."""
     settings = load_settings()
-    require_key(settings)
+    model = model_for(task, settings)
+    api_key = require_key(settings, model)
     system = system.replace("%TONE%", settings.get("scenario_tone") or DEFAULT_SCENARIO_TONE)
     system = system.replace("%CONCRETE%", CONCRETENESS_RULE)
     system = system.replace("%VOICE%", VOICE_RULE)
@@ -4239,10 +4226,9 @@ def _scenario_chat(system: str, user: str, attempts: int, fix, what: str,
         {"role": "system", "content": system},
         {"role": "user", "content": user},
     ]
-    model = model_for(task, settings)
 
     def call(msgs: List[Dict[str, str]]) -> str:
-        return _chat(settings["api_key"], model, msgs, max_tokens=SCENARIO_MAX_TOKENS,
+        return _chat(api_key, model, msgs, max_tokens=SCENARIO_MAX_TOKENS,
                      timeout=SCENARIO_TIMEOUT, kind=what)
 
     return _repair_loop(messages, call, fix, what, attempts)

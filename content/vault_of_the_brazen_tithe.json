@@ -1,0 +1,663 @@
+{
+  "name": "Vault of the Brazen Tithe",
+  "scene": "Beneath a gilded merchant banking-house lies a subterranean slaughter-chapel paved in red marble, where drainage gutters run toward a sunken bronze grate. Velvet ledger-tables stand overturned beside smoking tallow braziers, and barbed golden chains hang from the vaulted ceiling above an altar of stacked coin and bone.",
+  "scene_image": "/art/vault_of_the_brazen_tithe/scene-9fe3d1d4.png",
+  "enemies": [
+    {
+      "id": "malakor_tithe_lord",
+      "name": "Malakor, the Tithe-Lord",
+      "types": [
+        "demon"
+      ],
+      "classes": [
+        "warlord"
+      ],
+      "flavor": "Hooks casters into the front rank, cleaves the altar stone, and bleeds through shields.",
+      "description": "A towering ox-horned fiend with oil-black skin, heavy gold ledger-chains pierced through his shoulders, wielding a barbed meat-cleaver in one fist and a length of hooked brass chain in the other.",
+      "hp": 22,
+      "power": 3,
+      "level": 2,
+      "row": "front",
+      "attack_mode": "melee",
+      "is_boss": true,
+      "enrage_round": 4,
+      "neglect": 1,
+      "keywords": [
+        "trample"
+      ],
+      "components": [
+        {
+          "id": "barbed_drag",
+          "archetype": "Debilitate",
+          "timing": "proactive",
+          "phase": "pre_enrage",
+          "priority": 25,
+          "cooldown": 2,
+          "target_rule": "hero_class:wizard",
+          "telegraph": "Barbed Drag \u2014 yank a hero to the front, deal 3, and taunt them",
+          "verbs": [
+            {
+              "kind": "move",
+              "direction": "to_front",
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "deal_damage",
+              "amount": 3,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "taunt",
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "scourge_the_altar",
+          "archetype": "Burst",
+          "timing": "proactive",
+          "priority": 30,
+          "cooldown": 2,
+          "target_row": "front",
+          "target_rule": "self",
+          "telegraph": "Scourge the Altar \u2014 cleave the front row for 3",
+          "verbs": [
+            {
+              "kind": "deal_damage",
+              "amount": 3,
+              "target": {
+                "mode": "all",
+                "side": "ally",
+                "rows": [
+                  "front"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "tithe_of_veins",
+          "archetype": "Drain",
+          "timing": "proactive",
+          "priority": 35,
+          "cooldown": 3,
+          "target_rule": "valuation",
+          "action_type": "spell",
+          "telegraph": "Tithe of Veins \u2014 a hero loses 2 life and Malakor heals 2",
+          "verbs": [
+            {
+              "kind": "lose_life",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "heal",
+              "amount": 2,
+              "target": {
+                "mode": "self"
+              }
+            }
+          ]
+        },
+        {
+          "id": "hellfire_exaction",
+          "archetype": "Burst",
+          "timing": "proactive",
+          "phase": "post_enrage",
+          "priority": 20,
+          "cooldown": 2,
+          "target_rule": "self",
+          "action_type": "spell",
+          "telegraph": "Hellfire Exaction \u2014 ALL heroes lose 2 life",
+          "verbs": [
+            {
+              "kind": "lose_life",
+              "amount": 2,
+              "target": {
+                "mode": "all",
+                "side": "ally"
+              }
+            }
+          ]
+        },
+        {
+          "id": "lords_wrath",
+          "archetype": "Enrage",
+          "priority": 5,
+          "target_rule": "self",
+          "telegraph": "THE TITHE COMES DUE \u2014 +3/+3 permanently, 3 damage to all heroes, and every vein bleeds for 1",
+          "verbs": [
+            {
+              "kind": "counters",
+              "power": 3,
+              "toughness": 3,
+              "target": {
+                "mode": "self"
+              }
+            },
+            {
+              "kind": "deal_damage",
+              "amount": 3,
+              "target": {
+                "mode": "all",
+                "side": "ally"
+              }
+            },
+            {
+              "kind": "lose_life",
+              "amount": 1,
+              "target": {
+                "mode": "all",
+                "side": "ally"
+              }
+            }
+          ]
+        }
+      ],
+      "image": "/art/vault_of_the_brazen_tithe/malakor_tithe_lord-1c65a655.png"
+    },
+    {
+      "id": "flayer_initiate",
+      "name": "Flayer Initiate",
+      "types": [
+        "human"
+      ],
+      "classes": [
+        "cultist",
+        "rogue"
+      ],
+      "flavor": "Cuts through armor with surgical knives and anoints wounded brethren.",
+      "description": "A gaunt guild-clerk in a blood-stiffened leather apron over fine silk sleeves, wearing a beaten brass half-mask and gripping twin curved skinning knives.",
+      "hp": 6,
+      "power": 1,
+      "level": 1,
+      "row": "front",
+      "attack_mode": "melee",
+      "keywords": [],
+      "components": [
+        {
+          "id": "arterial_nick",
+          "archetype": "Burst",
+          "timing": "proactive",
+          "priority": 30,
+          "once_per_encounter": true,
+          "condition": {
+            "kind": "turn",
+            "op": ">=",
+            "value": 2
+          },
+          "target_rule": "highest_threat",
+          "telegraph": "Arterial Nick \u2014 the deadliest hero loses 2 life",
+          "verbs": [
+            {
+              "kind": "lose_life",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "anoint_in_gore",
+          "archetype": "Fortify",
+          "timing": "proactive",
+          "priority": 25,
+          "once_per_encounter": true,
+          "target_rule": "wounded_ally",
+          "telegraph": "Anoint in Gore \u2014 grant 2 regen to a wounded ally",
+          "verbs": [
+            {
+              "kind": "regen",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        }
+      ],
+      "image": "/art/vault_of_the_brazen_tithe/flayer_initiate-11d7ae97.png"
+    },
+    {
+      "id": "chalice_cantor",
+      "name": "Chalice Cantor",
+      "types": [
+        "human"
+      ],
+      "classes": [
+        "ritualist",
+        "cultist"
+      ],
+      "flavor": "Chants a war-hymn from the rear and gags spellcasters with clotted wine.",
+      "description": "A tall priestess in crimson velvet vestments embroidered with gold scales, lifting an overflowing two-handled brass chalice before a gilded mouth-veil.",
+      "hp": 11,
+      "power": 1,
+      "level": 3,
+      "row": "rear",
+      "attack_mode": "ranged",
+      "keywords": [],
+      "components": [
+        {
+          "id": "hymn_of_the_brazen_cup",
+          "archetype": "Fortify",
+          "timing": "proactive",
+          "channel": true,
+          "action_type": "spell",
+          "priority": 20,
+          "cooldown": 3,
+          "target_rule": "self",
+          "telegraph": "Hymn of the Brazen Cup \u2014 channel +1/+1 to the entire cult",
+          "verbs": [
+            {
+              "kind": "pump",
+              "power": 1,
+              "toughness": 1,
+              "duration": "while_channeled",
+              "target": {
+                "mode": "all",
+                "side": "enemy"
+              }
+            }
+          ]
+        },
+        {
+          "id": "clotted_hush",
+          "archetype": "Debilitate",
+          "timing": "proactive",
+          "action_type": "spell",
+          "priority": 30,
+          "cooldown": 2,
+          "target_rule": "channeling_player",
+          "telegraph": "Clotted Hush \u2014 a hero loses 2 life and is silenced",
+          "verbs": [
+            {
+              "kind": "lose_life",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "prevent",
+              "parameter": "cast",
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        }
+      ],
+      "image": "/art/vault_of_the_brazen_tithe/chalice_cantor-1287dc03.png"
+    },
+    {
+      "id": "chain_deacon",
+      "name": "Chain-Deacon",
+      "types": [
+        "human"
+      ],
+      "classes": [
+        "warrior",
+        "cultist"
+      ],
+      "flavor": "Shoves front-line defenders backward and locks down their skills.",
+      "description": "A broad-shouldered enforcer in blackened brigandine and a horned bronze visored helm, swinging a weighted mancatcher polearm hung with iron shackles.",
+      "hp": 9,
+      "power": 1,
+      "level": 2,
+      "row": "front",
+      "attack_mode": "melee",
+      "keywords": [
+        "reach"
+      ],
+      "components": [
+        {
+          "id": "altar_shove",
+          "archetype": "Debilitate",
+          "timing": "proactive",
+          "priority": 28,
+          "cooldown": 2,
+          "target_rule": "hero_class:knight",
+          "telegraph": "Altar-Shove \u2014 deal 3, shove a hero back, and hamstring their Skill",
+          "verbs": [
+            {
+              "kind": "deal_damage",
+              "amount": 3,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "move",
+              "direction": "back",
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "modify_action",
+              "action": "skill",
+              "modifier": "lock_skill",
+              "duration": "this_turn",
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "iron_collar",
+          "archetype": "Debilitate",
+          "timing": "proactive",
+          "priority": 22,
+          "once_per_encounter": true,
+          "condition": {
+            "kind": "turn",
+            "op": ">=",
+            "value": 2
+          },
+          "target_rule": "primed_hero",
+          "telegraph": "Iron Collar \u2014 deal 2 and stun a hero",
+          "verbs": [
+            {
+              "kind": "deal_damage",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "stun",
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        }
+      ],
+      "image": "/art/vault_of_the_brazen_tithe/chain_deacon-75bf7d3e.png"
+    },
+    {
+      "id": "brass_thurifer",
+      "name": "Brass Thurifer",
+      "types": [
+        "human"
+      ],
+      "classes": [
+        "knight",
+        "cultist"
+      ],
+      "flavor": "Intercepts attacks meant for the cult's leaders and stokes their strikes.",
+      "description": "A scarred bodyguard clad in hammered brass half-plate stained with soot, carrying a tower shield embossed with a grinning demon face and a heavy smoking flail-censer.",
+      "hp": 9,
+      "power": 1,
+      "level": 2,
+      "row": "front",
+      "attack_mode": "melee",
+      "keywords": [],
+      "components": [
+        {
+          "id": "interpose_censer",
+          "archetype": "Fortify",
+          "timing": "reactive",
+          "trigger": "on_attack",
+          "priority": 15,
+          "cooldown": 2,
+          "target_rule": "self",
+          "telegraph": "Interpose Shield \u2014 redirect the attack onto Brass Thurifer",
+          "verbs": [
+            {
+              "kind": "redirect",
+              "new_target": {
+                "mode": "self"
+              }
+            }
+          ]
+        },
+        {
+          "id": "stoke_the_fumes",
+          "archetype": "Escalate",
+          "timing": "proactive",
+          "priority": 32,
+          "once_per_encounter": true,
+          "target_rule": "lowest_hp_ally",
+          "telegraph": "Stoke the Fumes \u2014 double an ally's next combat hit",
+          "verbs": [
+            {
+              "kind": "amplify",
+              "event": "combat_damage",
+              "multiplier": 2,
+              "bonus": 0,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blood_scribe",
+      "name": "Ledger-Imp",
+      "types": [
+        "demon"
+      ],
+      "classes": [
+        "wizard",
+        "cultist"
+      ],
+      "flavor": "Blots out one hero spell every few turns and drinks life through an iron quill.",
+      "description": "A hunched, leathery red imp perched atop a floating brass lectern, spectacles wired to its ears, scratching blood-red script onto vellum with a foot-long iron nib.",
+      "hp": 4,
+      "power": 1,
+      "level": 2,
+      "row": "rear",
+      "attack_mode": "ranged",
+      "keywords": [],
+      "components": [
+        {
+          "id": "blot_the_clause",
+          "archetype": "Counter",
+          "timing": "reactive",
+          "trigger": "on_spell_cast",
+          "action_type": "spell",
+          "priority": 15,
+          "cooldown": 3,
+          "target_rule": "trigger_source",
+          "telegraph": "Blot the Clause \u2014 counter the spell",
+          "verbs": [
+            {
+              "kind": "counter",
+              "filter": "spell"
+            }
+          ]
+        },
+        {
+          "id": "artery_quill",
+          "archetype": "Drain",
+          "timing": "proactive",
+          "action_type": "spell",
+          "priority": 30,
+          "once_per_encounter": true,
+          "target_rule": "valuation",
+          "telegraph": "Artery Quill \u2014 a hero loses 2 life and Ledger-Imp heals 2",
+          "verbs": [
+            {
+              "kind": "lose_life",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "heal",
+              "amount": 2,
+              "target": {
+                "mode": "self"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pit_hellhound",
+      "name": "Gilded Pit-Hound",
+      "types": [
+        "demon",
+        "beast"
+      ],
+      "classes": [
+        "hunter"
+      ],
+      "flavor": "Leaps into the front line to maul the strongest hero and punishes healing.",
+      "description": "A lean, rib-gaunt mastiff with coal-red hide, brass-plated fangs, and a spiked golden collar trailing broken links that hiss against the wet marble.",
+      "hp": 6,
+      "power": 1,
+      "level": 2,
+      "row": "mid",
+      "attack_mode": "melee",
+      "keywords": [],
+      "components": [
+        {
+          "id": "savaging_pounce",
+          "archetype": "Burst",
+          "timing": "proactive",
+          "priority": 30,
+          "cooldown": 2,
+          "target_rule": "highest_threat",
+          "telegraph": "Savaging Pounce \u2014 leap forward for 3 damage, plus 2 life loss if bloodied",
+          "verbs": [
+            {
+              "kind": "move",
+              "direction": "to_front",
+              "target": {
+                "mode": "self"
+              }
+            },
+            {
+              "kind": "deal_damage",
+              "amount": 3,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            },
+            {
+              "kind": "conditional",
+              "condition": {
+                "kind": "self_hp",
+                "percent": 50,
+                "compare": "or_less"
+              },
+              "effects": [
+                {
+                  "kind": "lose_life",
+                  "amount": 2,
+                  "target": {
+                    "mode": "chosen",
+                    "side": "ally",
+                    "targeted": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "scent_of_mending",
+          "archetype": "Punish",
+          "timing": "reactive",
+          "trigger": "on_hero_healed",
+          "priority": 22,
+          "cooldown": 2,
+          "target_rule": "trigger_source",
+          "telegraph": "Scent of Mending \u2014 the healer loses 2 life",
+          "verbs": [
+            {
+              "kind": "lose_life",
+              "amount": 2,
+              "target": {
+                "mode": "chosen",
+                "side": "ally",
+                "targeted": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tokens": {},
+  "difficulty": "hard",
+  "layouts": {
+    "1": [
+      "malakor_tithe_lord",
+      "flayer_initiate"
+    ],
+    "2": [
+      "malakor_tithe_lord",
+      "chalice_cantor",
+      "chain_deacon",
+      "flayer_initiate"
+    ],
+    "3": [
+      "malakor_tithe_lord",
+      "chalice_cantor",
+      "chain_deacon",
+      "brass_thurifer",
+      "blood_scribe",
+      "pit_hellhound"
+    ],
+    "4": [
+      "malakor_tithe_lord",
+      "chalice_cantor",
+      "chain_deacon",
+      "chain_deacon",
+      "brass_thurifer",
+      "blood_scribe",
+      "pit_hellhound",
+      "pit_hellhound",
+      "flayer_initiate"
+    ]
+  }
+}
