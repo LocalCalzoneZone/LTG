@@ -32,7 +32,7 @@ ltg-start                             # game (:8020) + Deckbuilder (:8000) in on
 
 Every server except `ltg-start` takes `--port`, `--host`, `--reload`, and `--no-browser`. They bind `0.0.0.0` so LAN players can join at `http://<your-ip>:8020`. On first run `ltg-game` builds the React client if Node is present. Otherwise it serves the committed `apps/game-ui/dist/`.
 
-**Generation needs an OpenRouter API key** (Options → LLM). Art uses either OpenRouter or a local ComfyUI server (Options → LLM → art backend).
+**Set up generation in Options → LLM.** Enter the [OpenRouter key](https://openrouter.ai/keys) or [Google API key](https://aistudio.google.com/apikey) for the provider shown beside your model. You can mix providers by choosing a default and overriding individual tasks. Click **Save LLM Settings**. Art uses OpenRouter or a local ComfyUI server.
 - Without a key you can still play every standalone encounter and adventure in `content/`.
 - Scenario mode writes its story on demand, and the library of pre-generated scenarios is currently empty (see the [roadmap](docs/roadmap.md)).
 
@@ -81,7 +81,7 @@ tests/                  pytest suite (~1,350 tests)
 docs/                   canon, architecture, generation, register, roadmap, design history
 ```
 
-Per-install data is gitignored: characters, settings (including the API key), and user-made items live in `apps/deckbuilder/loadouts/`, and campaign saves in `saves/`.
+Per-install data is gitignored: characters, settings (including API keys), and user-made items live in `apps/deckbuilder/loadouts/`, and campaign saves in `saves/`.
 
 ## Developing
 

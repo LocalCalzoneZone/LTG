@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { fetchLlmSettings, saveLlmSettings } from "../lib/api";
-import type { LlmSettings } from "../lib/types";
+import type { LlmSettings, LlmSettingsPatch } from "../lib/types";
 
 const field =
   "border border-line bg-ink-0 px-2 py-1.5 text-sm font-light focus:border-brass/60 focus:outline-none";
 const label = "caps-label text-[9px] tracking-[0.2em] text-mist";
 
-// Options → LLM. Sets the OpenRouter API key and, under "Encounter Generation",
-// the model + the editable instruction prompt used to generate encounters.
+// Options → LLM. Provider keys, model choices and generation prompts.
 export function LlmSettingsPanel() {
   const [settings, setSettings] = useState<LlmSettings | null>(null);
   const [model, setModel] = useState("");
@@ -22,6 +21,7 @@ export function LlmSettingsPanel() {
   const [playtestModel, setPlaytestModel] = useState("");
   const [tapeMode, setTapeMode] = useState("off");
   const [apiKey, setApiKey] = useState(""); // "" == leave stored key untouched
+  const [googleKey, setGoogleKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -54,12 +54,7 @@ export function LlmSettingsPanel() {
     setErr(null);
     setNote(null);
     try {
-      const patch: {
-        model: string; task_models: Record<string, string>; instructions: string; art_style: string;
-        scenario_tone: string; art_backend: string; comfyui_url: string; comfyui_workflow: string;
-        playtest: boolean; playtest_model: string; tape: string;
-        api_key?: string;
-      } = {
+      const patch: LlmSettingsPatch = {
         model,
         task_models: taskModels,
         instructions,
@@ -73,9 +68,11 @@ export function LlmSettingsPanel() {
         tape: tapeMode,
       };
       if (apiKey.trim()) patch.api_key = apiKey.trim();
+      if (googleKey.trim()) patch.google_api_key = googleKey.trim();
       const s = await saveLlmSettings(patch);
       load(s);
       setApiKey("");
+      setGoogleKey("");
       setNote("Saved");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -105,20 +102,35 @@ export function LlmSettingsPanel() {
 
   return (
     <div className="scroll-thin -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
-      {/* API key */}
+      {/* Provider keys */}
       <section className="border border-line bg-black/25 p-3">
-        <div className={`${label} mb-1.5`}>OpenRouter API key</div>
-        <input
-          type="password"
-          className={`${field} w-full`}
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
-          placeholder={settings?.has_key ? "•••••••• (a key is set — type to replace)" : "sk-or-…"}
-          autoComplete="off"
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            { name: "OpenRouter", value: apiKey, set: setApiKey, saved: settings?.has_key, url: "openrouter.ai/keys" },
+            { name: "Google", value: googleKey, set: setGoogleKey, saved: settings?.has_google_key, url: "aistudio.google.com/apikey" },
+          ].map(({ name, value, set, saved, url }) => (
+            <div key={name}>
+              <label className="flex flex-col gap-1.5">
+                <span className={label}>{name} API key</span>
+                <input
+                  type="password"
+                  className={`${field} w-full`}
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                  placeholder={saved ? "Key saved — type to replace" : "No key set"}
+                  autoComplete="off"
+                />
+              </label>
+              <a className="text-[11px] font-light text-brass hover:underline"
+                 href={`https://${url}`} target="_blank" rel="noreferrer">
+                Get a key at {url}
+              </a>
+            </div>
+          ))}
+        </div>
         <div className="mt-1.5 text-[11px] font-light text-dimmed">
-          Stored locally on the server (gitignored), never sent to the browser. Get one at
-          openrouter.ai/keys. {settings?.has_key ? "A key is currently set." : "No key set yet."}
+          Each model uses the provider shown in parentheses. Keys stay on the game server.
+          Leave a field blank to keep its saved key.
         </div>
       </section>
 
@@ -290,7 +302,7 @@ export function LlmSettingsPanel() {
           <span className="text-[11px] font-light text-dimmed">
             {artBackend === "comfyui"
               ? "Images render on your own ComfyUI server using the workflow below."
-              : `Images render in the cloud via OpenRouter (${settings?.art_model}) using the API key above.`}
+              : `Images render in the cloud via OpenRouter (${settings?.art_model}) using the OpenRouter key.`}
           </span>
         </label>
 

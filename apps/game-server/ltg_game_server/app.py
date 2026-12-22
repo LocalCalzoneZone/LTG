@@ -704,6 +704,7 @@ class LlmSettingsBody(BaseModel):
     # missing here is silently STRIPPED from the body before llm.save_settings
     # ever sees it — keep this model in sync with the settings keys.
     api_key: Optional[str] = None
+    google_api_key: Optional[str] = None
     model: Optional[str] = None
     task_models: Optional[Dict[str, Optional[str]]] = None   # per-task overrides ("" = default)
     instructions: Optional[str] = None

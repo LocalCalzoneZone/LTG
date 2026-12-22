@@ -182,9 +182,9 @@ Appended to the encounter instructions for a standalone encounter (§D12-7, M4.1
 - **What is fed back** is the validator's own message. The encounter and phase chain (`_encounter_problems`) collects every problem and sends them one per line ("3 problems — …"). The content gates and the scenario validators still stop at the first.
 - **Per phase** (§D25-4). An adventure's outline and each of its phases has its own loop, so a failure re-prompts that phase only; a phase that passed is saved and never re-emitted. A run's job resumes at the first missing phase.
 - **Growth.** Each retry re-sends the system prompt, every earlier reply and every error — now from cache on the providers that need breakpoints (below).
-- **`_chat`.** Consults the tape first (§8, *Playtest profile and tape*), then `_live_chat` POSTs with `temperature` 0.9, `response_format: {"type": "json_object"}`, `max_tokens`, and the caller's timeout (120 s if none is given).
+- **`_chat`.** Consults the tape first (§8, *Playtest profile and tape*), then `_live_chat` requests a JSON object with the caller’s token budget and timeout (120 s by default). `TEXT_MODELS` specifies a temperature only for models with an explicit override.
   - **Transport retry** (T-89, §D25-1): a connection error, 408/409/425/429/5xx (and an error code of that kind inside a 200 body) is retried up to 3 tries in all, with backoff 2 s × 3ⁿ or the server's `Retry-After`, capped at 30 s; a timeout is retried once only. A 401, any other 4xx and a malformed body raise at once, outside the repair loop.
-  - **Prompt caching** (§D25-2): for `anthropic/` and `google/` slugs, `_wire_messages` sends the system message and the newest user turn as content blocks with `cache_control: {"type": "ephemeral"}`. OpenAI caches long prefixes by itself. The tape hashes the plain messages, so it is unaffected.
+  - **Prompt caching** (§D25-2): for OpenRouter’s `anthropic/` and `google/` slugs, `_wire_messages` sends the system message and the newest user turn as content blocks with `cache_control: {"type": "ephemeral"}`. OpenAI caches long prefixes by itself. Direct Google requests use plain messages. The tape hashes the plain messages, so it is unaffected.
   - `finish_reason == "length"` raises ("ran out of room … raise the budget"), so truncation never burns a repair.
 - **Budgets.** Encounters: 24,000 tokens / 420 s (T-90). Adventure outline 6,000 / 180 s; each phase 32,000 / 480 s (T-92). Scenario writers: 64,000 / 1,200 s, sized for about 75 tokens/s. Flavour: 16,000 / 300 s; it does not check `finish_reason`, so a truncated flavour reply does burn a repair.
 - **What a failure costs** after the last attempt:
@@ -200,8 +200,10 @@ Appended to the encounter instructions for a standalone encounter (§D12-7, M4.1
 
 ## 8. Models
 
-- **Transport.** OpenRouter chat completions (`OPENROUTER_URL`) via `httpx`. The key lives in the gitignored `apps/deckbuilder/loadouts/llm_settings.json`, shared with the Deckbuilder; `public_settings()` reports only `has_key`.
-- **`MODELS`**: Gemini 3.8 Flash (`MODELS[0]`, the fallback default), Claude Opus 5.5, Claude Fable 5.1, Claude Opus 5 Fast, GPT-6 Sol, GPT-6 Luna Pro.
+- The game and Deckbuilder use `TEXT_MODELS` in `core/ltg_core/text_models.py` to select a chat completions endpoint and API key after resolving the task and playtest settings. Options → LLM shows the provider beside each model.
+- **OpenRouter** offers Gemini 3.8 Flash (the default), Claude Opus 5.6 and 5.5, Claude Sonnet 5.6, Claude Fable 5.1, Claude Opus 5 Fast, GPT-6.3 Astra, GPT-6 Sol and GPT-6 Luna Pro.
+- **Google** serves Gemini Helium (`gemini-helium`), Gemini 4 Carbon (`gemini-4-carbon`) and Gemini 4 Neon (`gemini-4-neon`) through its [OpenAI-compatible endpoint](https://aistudio.google.com/docs/openai).
+- The gitignored `apps/deckbuilder/loadouts/llm_settings.json` stores `api_key` (OpenRouter) and `google_api_key` (Google) in plain text. The settings API reports their presence through `has_key` and `has_google_key`. Leaving a key blank preserves its stored value.
 - **`MODEL_TASKS`** is the registry Options → LLM renders verbatim: `encounters`; `adventures`; `towns` (towns, topics, backfill); `scenarios` (arcs, acts, and the interlude through `_scenario_chat`'s default task); `flavour`. `""` follows the default `model`; `model_for(task)` resolves it. A new task needs no client change.
 - **`_MODEL_ALIASES`** maps retired slugs on read: GLM and Gemini 3.5 / 3.7 Flash → Gemini 3.8 Flash, Opus 4.8 and Opus 5 → Opus 5.5 (2026-09-25; OpenRouter has no Opus 5.5 Fast, so Opus 5 Fast stays), GPT-5.6 Sol and Luna Pro → their GPT-6 versions (2026-09-25), Sonnet 5 → Sol. Unknown slugs fall back to the default. `flavour.py` keeps its own copy (`_RETIRED_MODELS`) because the apps may not import each other; change both.
 - **Images**: `ART_MODEL` (`google/gemini-3.1-flash-lite-image`) or ComfyUI (`ART_BACKENDS`).

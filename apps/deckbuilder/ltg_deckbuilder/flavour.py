@@ -19,7 +19,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+from ltg_core.text_models import chat_payload, provider_for
+
 # The model used when the settings file names none. Must be a LIVE OpenRouter
 # slug: a retired one here would 404 on every call from a fresh install.
 DEFAULT_MODEL = "google/gemini-3.8-flash"
@@ -80,8 +81,6 @@ def load_llm_settings(loadout_dir: Path) -> Dict[str, Any]:
     try:
         data = json.loads((loadout_dir / "llm_settings.json").read_text())
         if isinstance(data, dict):
-            if isinstance(data.get("api_key"), str):
-                out["api_key"] = data["api_key"]
             if isinstance(data.get("model"), str) and data["model"]:
                 out["model"] = data["model"]
             task = (data.get("task_models") or {}).get("flavour") if isinstance(data.get("task_models"), dict) else None
@@ -93,32 +92,29 @@ def load_llm_settings(loadout_dir: Path) -> Dict[str, Any]:
             if playtest:
                 pm = data.get("playtest_model")
                 out["model"] = pm if isinstance(pm, str) and pm else PLAYTEST_MODEL
+            out["model"] = _RETIRED_MODELS.get(out["model"], out["model"])
+            out["api_key"] = provider_for(out["model"]).key(data)
     except (OSError, json.JSONDecodeError):
         pass
-    out["model"] = _RETIRED_MODELS.get(out["model"], out["model"])
     return out
 
 
 def chat(api_key: str, model: str, messages: List[Dict[str, str]]) -> str:
-    payload = {"model": model, "messages": messages, "temperature": 0.9,
-               "response_format": {"type": "json_object"}, "max_tokens": MAX_TOKENS}
+    provider = provider_for(model)
     try:
-        resp = httpx.post(OPENROUTER_URL, json=payload, timeout=TIMEOUT,
-                          headers={"Authorization": f"Bearer {api_key}",
-                                   "Content-Type": "application/json",
-                                   "HTTP-Referer": "https://ltg.local",
-                                   "X-Title": "LTG Deckbuilder"})
+        resp = httpx.post(provider.url, json=chat_payload(model, messages, MAX_TOKENS),
+                          timeout=TIMEOUT, headers=provider.headers(api_key, "LTG Deckbuilder"))
     except httpx.HTTPError as exc:
-        raise ValueError(f"could not reach OpenRouter: {exc}") from exc
+        raise ValueError(f"could not reach {provider.name}: {exc}") from exc
     if resp.status_code == 401:
-        raise ValueError("OpenRouter rejected the API key (401). Set it in the game's Options → LLM.")
+        raise ValueError(f"{provider.name} rejected the API key (401). Set it in the game's Options → LLM.")
     if resp.status_code >= 400:
-        raise ValueError(f"OpenRouter error {resp.status_code}: {resp.text[:300]}")
+        raise ValueError(f"{provider.name} error {resp.status_code}: {resp.text[:300]}")
     try:
         data = resp.json()
         return data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, ValueError) as exc:
-        raise ValueError(f"unexpected OpenRouter response: {exc}") from exc
+        raise ValueError(f"unexpected {provider.name} response: {exc}") from exc
 
 
 def _extract_json(text: str) -> Dict[str, Any]:
@@ -183,7 +179,8 @@ def generate_flavours(loadout: Dict[str, Any], loadout_dir: Path,
         raise ValueError("the deck has no cards to write flavour for")
     settings = load_llm_settings(loadout_dir)
     if not settings["api_key"] and chat_fn is None:
-        raise ValueError("No OpenRouter API key set. Add one in the game's Options → LLM.")
+        provider = provider_for(settings["model"])
+        raise ValueError(f"No {provider.name} API key set. Add one in the game's Options → LLM.")
     call = chat_fn or chat
     wanted = {r["id"] for r in rows}
     messages = [{"role": "system", "content": INSTRUCTIONS},
